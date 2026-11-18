@@ -208,7 +208,7 @@ function Horarios({ profile }) {
 
         {mensaje && <div className={`inv-alerta ${mensaje.tipo}`}>{mensaje.texto}</div>}
 
-        {cargando ? (
+        {cargando && horarios.length === 0 ? (
           <div className="inv-estado">Cargando horarios...</div>
         ) : error ? (
           <div className="inv-alerta error">{error}</div>
