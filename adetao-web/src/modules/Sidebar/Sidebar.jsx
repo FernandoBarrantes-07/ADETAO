@@ -31,6 +31,11 @@ function Sidebar({
       icon: '▣',
     },
     {
+      id: 'horarios',
+      label: 'Horarios',
+      icon: '◷',
+    },
+    {
       id: 'pagos',
       label: 'Pagos',
       icon: '$',
@@ -47,6 +52,11 @@ function Sidebar({
       id: 'inventario',
       label: 'Inventario',
       icon: '▣',
+    },
+    {
+      id: 'mis_horarios',
+      label: 'Mis horarios',
+      icon: '◷',
     },
     {
       id: 'reportes',
@@ -190,6 +200,16 @@ function Sidebar({
             >
               <span className="sidebar-icon">▣</span>
               <span>Mis préstamos</span>
+            </button>
+
+            <button
+              className={`sidebar-item ${
+                activeMenu === 'mis_horarios' ? 'active' : ''
+              }`}
+              onClick={() => seleccionarMenu('mis_horarios')}
+            >
+              <span className="sidebar-icon">◷</span>
+              <span>Mis horarios</span>
             </button>
 
           </div>

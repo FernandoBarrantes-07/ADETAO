@@ -8,6 +8,8 @@ import MisPrestamos from '../../modules/inventario/MisPrestamos'
 import Arqueros from '../../modules/Arqueros/Arqueros'
 import { ESTADOS_PAGO } from '../../modules/Arqueros/estadosPago'
 import Clubes from '../../modules/clubes/Clubes'
+import Horarios from '../../modules/horarios/Horarios'
+import MisHorarios from '../../modules/horarios/MisHorarios'
 
 import './Dashboard.css'
 
@@ -135,6 +137,14 @@ function Dashboard({ session }) {
       return <MisPrestamos profile={profile} />
     }
 
+    if (activeMenu === 'horarios') {
+      return <Horarios profile={profile} />
+    }
+
+    if (activeMenu === 'mis_horarios') {
+      return <MisHorarios profile={profile} />
+    }
+
     return (
       <div className="module-placeholder">
         <h2>
@@ -189,6 +199,8 @@ function obtenerTituloModulo(menu) {
     reportes: 'Reportes',
     usuarios: 'Usuarios',
     mis_prestamos: 'Mis préstamos',
+    horarios: 'Horarios',
+    mis_horarios: 'Mis horarios',
   }
 
   return titulos[menu] || 'Módulo'
