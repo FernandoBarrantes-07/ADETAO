@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import Modal from '../inventario/Modal'
+import AsignarProfesores from './AsignarProfesores'
 import HorarioForm from './HorarioForm'
 import SemanaHorarios from './SemanaHorarios'
 import { nombreDia, rangoHoras } from './constantes'
@@ -33,6 +34,7 @@ function Horarios({ profile }) {
   const [filtroCategoria, setFiltroCategoria] = useState('')
   const [filtroProfesor, setFiltroProfesor] = useState('')
   const [editando, setEditando] = useState(null)
+  const [asignando, setAsignando] = useState(null)
   const [confirmacion, setConfirmacion] = useState(null)
   const [guardando, setGuardando] = useState(false)
   const [mensaje, setMensaje] = useState(null)
@@ -92,6 +94,7 @@ function Horarios({ profile }) {
 
   const alGuardar = (texto) => {
     setEditando(null)
+    setAsignando(null)
     setMensaje({ tipo: 'exito', texto })
     recargar()
   }
@@ -120,6 +123,9 @@ function Horarios({ profile }) {
     <>
       <button type="button" className="inv-btn" onClick={() => setEditando(horario)}>
         Editar
+      </button>
+      <button type="button" className="inv-btn" onClick={() => setAsignando(horario)}>
+        Profesores
       </button>
       {horario.estado === 'activo' ? (
         <button
@@ -228,6 +234,14 @@ function Horarios({ profile }) {
           categorias={categorias}
           onGuardado={alGuardar}
           onCerrar={() => setEditando(null)}
+        />
+      )}
+
+      {asignando && (
+        <AsignarProfesores
+          horario={asignando}
+          onGuardado={alGuardar}
+          onCerrar={() => setAsignando(null)}
         />
       )}
 
