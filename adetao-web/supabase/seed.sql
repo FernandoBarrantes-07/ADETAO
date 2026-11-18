@@ -157,3 +157,23 @@ where ar.identificacion = '1-1111-1111' and i.codigo = 'CAR-001';
 update public.asignaciones
   set estado = 'devuelto', fecha_devolucion = now() - interval '7 days'
   where observaciones = 'Préstamo anterior';
+
+-- -----------------------------------------------------------------------------
+-- Horarios (sin categoría: valen para todas las categorías del club).
+-- Los da el profesor del seed; ninguno se cruza con otro.
+-- -----------------------------------------------------------------------------
+insert into public.horarios (club_id, dia_semana, hora_inicio, hora_fin, lugar, cupo, vigente_desde, estado)
+select c.id, h.dia, h.inicio::time, h.fin::time, h.lugar, h.cupo, date '2026-01-05', h.estado::public.record_status
+from (values
+  ('Club de Tiro con Arco de San Ramón', 2, '17:00', '19:00', 'Campo principal', 15,   'activo'),
+  ('Club de Tiro con Arco de San Ramón', 4, '17:00', '19:00', 'Campo principal', 15,   'activo'),
+  ('Club de Tiro con Arco de San Ramón', 6, '08:00', '10:00', 'Campo principal', null, 'activo'),
+  ('Arqueros de Naranjo',                3, '18:00', '20:00', null,              10,   'activo'),
+  ('Arqueros de Naranjo',                6, '09:00', '11:00', null,              null, 'inactivo')
+) as h(club, dia, inicio, fin, lugar, cupo, estado)
+join public.clubes c on c.nombre = h.club;
+
+insert into public.horario_profesores (horario_id, perfil_id)
+select h.id, 'a0000000-0000-0000-0000-000000000002'
+from public.horarios h
+where h.estado = 'activo';
