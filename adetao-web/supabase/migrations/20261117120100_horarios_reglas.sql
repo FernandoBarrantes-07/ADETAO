@@ -7,7 +7,9 @@
 --   activo. Sus horas se copian del horario si no se indican.
 --
 -- Las funciones son security definer porque leen perfiles y horarios de otros
--- profesores, que el RLS de quien llama no siempre deja ver.
+-- profesores, que el RLS de quien llama no siempre deja ver. Los triggers corren
+-- antes del WITH CHECK del RLS, así que revisan el permiso primero: si no, un
+-- usuario sin permiso vería en el mensaje de error datos de otros horarios.
 
 -- -----------------------------------------------------------------------------
 -- Choque de horarios de un profesor
@@ -77,6 +79,10 @@ declare
   v_perfil  public.perfiles;
   v_horario public.horarios;
 begin
+  if auth.uid() is not null and not public.es_admin() then
+    raise exception 'No tiene permisos para realizar esta acción.' using errcode = '42501';
+  end if;
+
   select p.* into v_perfil from public.perfiles p where p.id = new.perfil_id;
 
   if not found then
@@ -189,6 +195,20 @@ declare
   v_horario public.horarios;
 begin
   if tg_op = 'INSERT' then
+    if auth.uid() is not null
+       and not public.es_admin()
+       and not (
+         coalesce(public.rol_actual() = 'profesor', false)
+         and exists (
+           select 1
+           from public.horario_profesores hp
+           where hp.horario_id = new.horario_id
+             and hp.perfil_id = auth.uid()
+         )
+       ) then
+      raise exception 'No tiene permisos para realizar esta acción.' using errcode = '42501';
+    end if;
+
     select h.* into v_horario from public.horarios h where h.id = new.horario_id;
 
     if not found then

@@ -1,12 +1,12 @@
 -- Pruebas del módulo de horarios: estructura, CHECK, reglas de profesores y
--- sesiones.
+-- sesiones, RLS por rol, RPC y privilegios de anon.
 -- Ejecutar con: npx supabase test db
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(53);
+select plan(99);
 
 -- -----------------------------------------------------------------------------
 -- Datos de prueba (como postgres). Cada archivo corre en su transacción.
@@ -386,6 +386,348 @@ select throws_like(
   $$update public.sesiones_entrenamiento set estado = 'programada' where id = 2002$$,
   '%no puede pasar de%',
   'Una sesión realizada no vuelve a programada'
+);
+
+-- -----------------------------------------------------------------------------
+-- RLS: estructura
+-- Estado hasta aquí:
+--   2001 club A lunes 17-19 sin categoría        (Profe Uno, Profe Dos)
+--   2002 club A miércoles 08-10 "Competitivo"    (sin profesor)
+--   2003 club B lunes 18-20                      (sin profesor)
+--   2004 club B lunes 19:30-21                   (Profe Uno)
+--   2005 club B martes 17-19                     (Profe Uno)
+--   2006 club B lunes 17-19, vigencia 2025       (Profe Uno)
+--   2007 club B lunes 17:30-18:30, inactivo      (Profe Uno)
+--   sesiones del 2001: 2001 (23/11 programada), 2002 (07/12 realizada)
+-- -----------------------------------------------------------------------------
+insert into public.horarios (id, club_id, categoria_id, dia_semana, hora_inicio, hora_fin, vigente_desde, estado) values
+  (2008, 2001, 2002, 5, '10:00', '12:00', '2026-01-01', 'activo'),
+  (2009, 2001, null, 6, '09:00', '10:00', '2026-01-01', 'inactivo');
+
+select policies_are(
+  'public',
+  'horarios',
+  array['horarios: admin actualiza', 'horarios: admin inserta', 'horarios: visibles consultan'],
+  'horarios tiene consulta por visibilidad y escritura del administrador, sin DELETE'
+);
+
+select policies_are(
+  'public',
+  'horario_profesores',
+  array['horario_profesores: admin asigna', 'horario_profesores: admin quita', 'horario_profesores: visibles consultan'],
+  'horario_profesores tiene consulta, alta y baja del administrador'
+);
+
+select policies_are(
+  'public',
+  'sesiones_entrenamiento',
+  array['sesiones_entrenamiento: admin actualiza', 'sesiones_entrenamiento: visibles consultan'],
+  'sesiones_entrenamiento no tiene INSERT ni DELETE directos'
+);
+
+-- -----------------------------------------------------------------------------
+-- Administrador
+-- -----------------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"b1000000-0000-0000-0000-000000000001","role":"authenticated"}';
+
+select lives_ok(
+  $$insert into public.horarios (id, club_id, dia_semana, hora_inicio, hora_fin, vigente_desde)
+    values (2010, 2002, 4, '16:00', '18:00', '2026-01-01')$$,
+  'Admin crea un horario'
+);
+
+select lives_ok(
+  $$update public.horarios set lugar = 'Cancha 2', cupo = 15 where id = 2010$$,
+  'Admin edita un horario'
+);
+
+with d as (delete from public.horarios where id = 2009 returning 1)
+select is(count(*)::int, 0, 'Admin no puede borrar un horario') from d;
+
+select is(
+  (select count(*)::int from public.horarios where id between 2001 and 2099),
+  10,
+  'Admin ve todos los horarios, también los inactivos'
+);
+
+select lives_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2002, 'b1000000-0000-0000-0000-000000000003')$$,
+  'Admin asigna un profesor'
+);
+
+select is(
+  (select registrado_por from public.horario_profesores
+   where horario_id = 2002 and perfil_id = 'b1000000-0000-0000-0000-000000000003'),
+  'b1000000-0000-0000-0000-000000000001'::uuid,
+  'La asignación guarda quién la registró'
+);
+
+with d as (
+  delete from public.horario_profesores
+  where horario_id = 2002 and perfil_id = 'b1000000-0000-0000-0000-000000000003'
+  returning 1
+)
+select is(count(*)::int, 1, 'Admin quita un profesor') from d;
+
+select is(
+  (select count(*)::int from public.listar_profesores()
+   where id in ('b1000000-0000-0000-0000-000000000002', 'b1000000-0000-0000-0000-000000000003')),
+  2,
+  'listar_profesores devuelve los profesores activos'
+);
+
+select ok(
+  not exists (
+    select 1 from public.listar_profesores()
+    where id in ('b1000000-0000-0000-0000-000000000007', 'b1000000-0000-0000-0000-000000000004')
+  ),
+  'listar_profesores no incluye profesores inactivos ni usuarios'
+);
+
+select is(
+  public.asegurar_sesion(2001, '2026-11-23'),
+  2001::bigint,
+  'asegurar_sesion devuelve la sesión que ya existe'
+);
+
+select ok(
+  public.asegurar_sesion(2001, '2026-11-30') is not null,
+  'asegurar_sesion crea la sesión si no existe'
+);
+
+select is(
+  public.asegurar_sesion(2001, '2026-11-30'),
+  (select id from public.sesiones_entrenamiento where horario_id = 2001 and fecha = '2026-11-30'),
+  'asegurar_sesion es idempotente'
+);
+
+select throws_like(
+  $$select public.cancelar_sesion(2001, '  ')$$,
+  '%motivo%',
+  'Cancelar una sesión exige un motivo'
+);
+
+select lives_ok(
+  $$select public.cancelar_sesion(2001, 'Lluvia')$$,
+  'Admin cancela una sesión'
+);
+
+select throws_ok(
+  $$insert into public.sesiones_entrenamiento (horario_id, fecha) values (2001, '2026-12-14')$$,
+  '42501',
+  null,
+  'Nadie inserta sesiones directo: se usa asegurar_sesion'
+);
+
+-- -----------------------------------------------------------------------------
+-- Profesor
+-- -----------------------------------------------------------------------------
+set local request.jwt.claims = '{"sub":"b1000000-0000-0000-0000-000000000002","role":"authenticated"}';
+
+select set_eq(
+  $$select id from public.listar_horarios_visibles(true) where id between 2001 and 2099$$,
+  array[2001, 2004, 2005, 2006, 2007]::bigint[],
+  'El profesor solo lista sus horarios'
+);
+
+select is(
+  (select count(*)::int from public.horarios where id between 2001 and 2099),
+  5,
+  'El RLS de horarios le deja ver al profesor solo los suyos'
+);
+
+select is(
+  (select jsonb_array_length(profesores) from public.listar_horarios_visibles() where id = 2001),
+  2,
+  'El profesor ve a los dos profesores de su horario'
+);
+
+select throws_ok(
+  $$insert into public.horarios (club_id, dia_semana, hora_inicio, hora_fin) values (2001, 7, '08:00', '09:00')$$,
+  '42501',
+  null,
+  'El profesor no crea horarios'
+);
+
+with u as (update public.horarios set lugar = 'Cambio profesor' where id = 2001 returning 1)
+select is(count(*)::int, 0, 'El profesor no edita horarios') from u;
+
+select throws_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2003, 'b1000000-0000-0000-0000-000000000002')$$,
+  '42501',
+  null,
+  'El profesor no se asigna horarios'
+);
+
+select ok(
+  public.asegurar_sesion(2004, '2026-11-23') is not null,
+  'El profesor abre una sesión de su horario'
+);
+
+select throws_ok(
+  $$select public.asegurar_sesion(2003, '2026-11-23')$$,
+  '42501',
+  null,
+  'El profesor no abre sesiones de horarios ajenos'
+);
+
+select throws_ok(
+  $$select public.cancelar_sesion(2001, 'Profesor')$$,
+  '42501',
+  null,
+  'El profesor no cancela sesiones'
+);
+
+with u as (update public.sesiones_entrenamiento set estado = 'realizada' where id = 2001 returning 1)
+select is(count(*)::int, 0, 'El profesor no actualiza sesiones directo') from u;
+
+select throws_ok(
+  $$select * from public.listar_profesores()$$,
+  '42501',
+  null,
+  'El profesor no lista profesores'
+);
+
+select is(
+  (select count(*)::int from public.sesiones_entrenamiento where horario_id = 2001),
+  3,
+  'El profesor ve las sesiones de su horario'
+);
+
+-- -----------------------------------------------------------------------------
+-- Usuario del club A, categoría " competitivo HORARIOS "
+-- -----------------------------------------------------------------------------
+set local request.jwt.claims = '{"sub":"b1000000-0000-0000-0000-000000000004","role":"authenticated"}';
+
+select set_eq(
+  $$select id from public.listar_horarios_visibles(true) where id between 2001 and 2099$$,
+  array[2001, 2002]::bigint[],
+  'El usuario ve los horarios activos de su club sin categoría o de su categoría'
+);
+
+select is(
+  (select count(*)::int from public.horarios where id between 2001 and 2099),
+  2,
+  'El RLS de horarios coincide con listar_horarios_visibles para el usuario'
+);
+
+select is(
+  (select count(*)::int from public.horario_profesores where horario_id = 2001),
+  2,
+  'El usuario ve quién da los horarios que puede ver'
+);
+
+select is(
+  (select count(*)::int from public.sesiones_entrenamiento where horario_id = 2001),
+  3,
+  'El usuario ve las sesiones de los horarios que puede ver'
+);
+
+select is(
+  (select count(*)::int from public.sesiones_entrenamiento where horario_id = 2004),
+  0,
+  'El usuario no ve sesiones de otro club'
+);
+
+select throws_ok(
+  $$insert into public.horarios (club_id, dia_semana, hora_inicio, hora_fin) values (2001, 7, '08:00', '09:00')$$,
+  '42501',
+  null,
+  'El usuario no crea horarios'
+);
+
+select throws_ok(
+  $$select public.asegurar_sesion(2001, '2026-12-14')$$,
+  '42501',
+  null,
+  'El usuario no abre sesiones'
+);
+
+select throws_ok(
+  $$insert into public.sesiones_entrenamiento (horario_id, fecha) values (2004, '2026-11-24')$$,
+  '42501',
+  null,
+  'Un usuario que inserta una sesión recibe "sin permiso" y no el detalle del horario'
+);
+
+select throws_ok(
+  $$select * from public.listar_profesores()$$,
+  '42501',
+  null,
+  'El usuario no lista profesores'
+);
+
+-- -----------------------------------------------------------------------------
+-- Usuario del club B (sin categoría), usuario sin arquero, arquero inactivo y
+-- profesor inactivo
+-- -----------------------------------------------------------------------------
+set local request.jwt.claims = '{"sub":"b1000000-0000-0000-0000-000000000005","role":"authenticated"}';
+
+select set_eq(
+  $$select id from public.listar_horarios_visibles(true) where id between 2001 and 2099$$,
+  array[2003, 2004, 2005, 2006, 2010]::bigint[],
+  'El usuario del club B ve solo los horarios activos del club B'
+);
+
+set local request.jwt.claims = '{"sub":"b1000000-0000-0000-0000-000000000006","role":"authenticated"}';
+
+select is(
+  (select count(*)::int from public.horarios where id between 2001 and 2099),
+  0,
+  'Un usuario sin arquero vinculado no ve horarios'
+);
+
+reset role;
+update public.arqueros set estado = 'inactivo' where id = 2001;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"b1000000-0000-0000-0000-000000000004","role":"authenticated"}';
+
+select is(
+  (select count(*)::int from public.listar_horarios_visibles() where id between 2001 and 2099),
+  0,
+  'Un usuario con el arquero inactivo no ve horarios'
+);
+
+set local request.jwt.claims = '{"sub":"b1000000-0000-0000-0000-000000000007","role":"authenticated"}';
+
+select is(
+  (select count(*)::int from public.listar_horarios_visibles(true) where id between 2001 and 2099),
+  0,
+  'Un profesor inactivo no ve horarios'
+);
+
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Anónimo
+-- -----------------------------------------------------------------------------
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+
+select throws_ok(
+  $$select count(*) from public.horarios$$,
+  '42501',
+  null,
+  'Anónimo no puede consultar horarios'
+);
+
+select throws_ok(
+  $$select * from public.listar_horarios_visibles()$$,
+  '42501',
+  null,
+  'Anónimo no puede llamar a listar_horarios_visibles'
+);
+
+reset role;
+
+select ok(
+  not has_function_privilege('anon', 'public.asegurar_sesion(bigint, date)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.cancelar_sesion(bigint, text)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.listar_profesores()', 'EXECUTE'),
+  'anon no puede ejecutar las RPC de horarios'
 );
 
 select * from finish();
