@@ -102,6 +102,17 @@ export async function asignarProfesores(horarioId, actuales, elegidos) {
   }
 }
 
+// Solo lectura del arquero propio (RLS de arqueros: staff o propio).
+export async function obtenerMiArquero(arqueroId) {
+  const data = verificar(
+    await supabase
+      .from('arqueros')
+      .select('id, nombre, club_id, categoria, estado, clubes(nombre)')
+      .eq('id', arqueroId)
+  )
+  return data[0] || null
+}
+
 export async function listarSesiones(horarioIds, desde, hasta) {
   if (horarioIds.length === 0) return []
 
