@@ -23,48 +23,62 @@ Migraciones del módulo:
 2. `supabase/migrations/20261117120100_horarios_reglas.sql`
 3. `supabase/migrations/20261117120200_horarios_rls.sql`
 
+Verificación del 17 nov 2026, rama `horarios`, solo local. `npx supabase db reset --local` aplicó 14 migraciones (las 11 anteriores y las 3 de horarios) y el seed. `npx supabase test db --local`: Files=4, Tests=257, Result: PASS (arqueros 22, clubes 27, inventario 109 y horarios 99). `npm run lint`: 0 errores y 0 warnings. `npm run build`: correcto, con el aviso previo de chunk mayor a 500 kB. Nada se aplicó en DEV ni en producción.
+
 ---
 
 ## 1. Base de datos
 
-- [ ] Tabla `horarios` con CHECK de horas, día, cupo y vigencia.
-- [ ] Tabla `horario_profesores` (varios profesores por horario).
-- [ ] Tabla `sesiones_entrenamiento` con `unique (horario_id, fecha)` y enum `estado_sesion`.
-- [ ] `updated_at` automático y `registrado_por default auth.uid()`.
+- [x] Tabla `horarios` con CHECK de horas, día, cupo y vigencia — evidencia: `20261117120000_horarios_estructura.sql` (`horarios_horas_check`, `horarios_dia_check`, `horarios_cupo_check`, `horarios_vigencia_check`). pgTAP: "La hora de fin igual a la de inicio se rechaza", "El día 0/8 se rechaza", "Un cupo de 0 se rechaza", "Una vigencia que termina antes de empezar se rechaza".
+- [x] Tabla `horario_profesores` (varios profesores por horario) — evidencia: PK `(horario_id, perfil_id)`; pgTAP "Un horario admite varios profesores".
+- [x] Tabla `sesiones_entrenamiento` con `unique (horario_id, fecha)` y enum `estado_sesion` — evidencia: `sesiones_entrenamiento_horario_fecha_unique`, `sesiones_entrenamiento_cancelada_check`; pgTAP "No hay dos sesiones del mismo horario en la misma fecha", "Cancelar una sesión sin motivo se rechaza".
+- [x] `updated_at` automático y `registrado_por default auth.uid()` — evidencia: `trg_horarios_updated_at`, `trg_sesiones_entrenamiento_updated_at`; pgTAP "La asignación guarda quién la registró".
 
 ## 2. Reglas
 
-- [ ] Solo perfiles activos con rol `profesor` se asignan a un horario.
-- [ ] Un profesor no tiene dos horarios activos que se crucen (mismo día, horas y vigencia).
-- [ ] Una sesión cae en el día del horario, dentro de su vigencia y con el horario activo.
+- [x] Solo perfiles activos con rol `profesor` se asignan a un horario — evidencia: `horario_profesor_validar()` en `20261117120100_horarios_reglas.sql`; pgTAP con rol usuario, administrador y profesor inactivo.
+- [x] Un profesor no tiene dos horarios activos que se crucen — evidencia: `horario_validar_choque()` con `pg_advisory_xact_lock` y `horario_validar_cambio()`; pgTAP: choque rechazado, 10-12 / 12-14 no chocan, otro día, vigencias separadas, horario inactivo, reactivar con choque y mover a una hora que choca.
+- [x] Una sesión cae en el día del horario, dentro de su vigencia y con el horario activo — evidencia: `sesion_validar()`; pgTAP de día distinto, antes de la vigencia, horario inactivo, horas copiadas, fecha inmutable y transiciones (realizada no vuelve).
+- [x] Los triggers revisan el permiso antes de validar — evidencia: un usuario sin permiso recibe `42501` y no el detalle de otros horarios (pgTAP "El profesor no se asigna horarios", "Un usuario que inserta una sesión recibe sin permiso…"). Se detectó porque el trigger corre antes del `WITH CHECK` del RLS.
 
 ## 3. Permisos (RLS) y funciones
 
-- [ ] El administrador crea y edita horarios; nadie los borra (se desactivan).
-- [ ] El profesor ve solo sus horarios y no escribe.
-- [ ] El usuario ve los horarios activos de su club y su categoría.
-- [ ] `anon` sin privilegios.
-- [ ] RPC `listar_profesores`, `listar_horarios_visibles`, `asegurar_sesion`, `cancelar_sesion`.
+`20261117120200_horarios_rls.sql`.
+
+| Rol | horarios | horario_profesores | sesiones_entrenamiento | RPC |
+|---|---|---|---|---|
+| administrador | lee todos, inserta y actualiza; sin DELETE | lee, asigna y quita | lee y actualiza | todas |
+| profesor | lee solo los suyos | lee los suyos | lee las de sus horarios | `listar_horarios_visibles`, `asegurar_sesion` de sus horarios |
+| usuario | lee los activos de su club y categoría | lee los de horarios visibles | lee las de horarios visibles | `listar_horarios_visibles` |
+| anon | sin privilegios | sin privilegios | sin privilegios | ninguna |
+
+- [x] El administrador crea y edita horarios; nadie los borra — evidencia: políticas `horarios: admin inserta`, `horarios: admin actualiza`; pgTAP "Admin no puede borrar un horario".
+- [x] El profesor ve solo sus horarios y no escribe — evidencia: pgTAP "El profesor solo lista sus horarios", "El RLS de horarios le deja ver al profesor solo los suyos", "El profesor no crea/edita horarios".
+- [x] El usuario ve los horarios activos de su club y su categoría — evidencia: `puede_ver_horario()`; pgTAP club A con categoría (con espacios y mayúsculas distintas), club B, sin arquero, arquero inactivo y profesor inactivo.
+- [x] `anon` sin privilegios — evidencia: `revoke` en las tres tablas, secuencias y RPC; pgTAP de tablas, secuencias y funciones.
+- [x] RPC `listar_profesores`, `listar_horarios_visibles`, `asegurar_sesion` (idempotente), `cancelar_sesion` (exige motivo) — evidencia: pgTAP por rol.
 
 ## 4. Pantallas
 
-- [ ] Listado semanal del administrador con filtros.
-- [ ] Formulario de horario.
-- [ ] Asignación de profesores.
-- [ ] "Mis horarios" para profesor y usuario.
-- [ ] Funciona a 390 px.
+`src/modules/horarios/`: `Horarios.jsx`, `HorarioForm.jsx`, `AsignarProfesores.jsx`, `MisHorarios.jsx`, `SemanaHorarios.jsx`, `horariosService.js`, `constantes.js`, `Horarios.css`.
+
+- [x] Listado semanal del administrador con filtros — evidencia: humo (admin) del 17 nov: grilla de lunes a domingo con los 7 horarios del seed; filtros de club, categoría ("Competitivo", "Desarrollo", "Recreativo") y profesor.
+- [x] Formulario de horario — evidencia: humo: 19:00-18:00 mostró "La hora de fin debe ser posterior a la de inicio."; lunes 18:00-19:30 en Naranjo se creó ("Horario creado.") y el lugar vacío tomó la ubicación del club ("Naranjo").
+- [~] Asignación de profesores — evidencia: humo: el modal lista "Profesor de prueba" con su correo y marca los ya asignados. No se completó en el navegador la asignación con choque (la herramienta del navegador rechazó el clic); la regla está cubierta por pgTAP. **Por verificar a mano:** asignar el profesor al lunes 18:00-19:30 de Naranjo debe mostrar `"Profesor de prueba" ya tiene un horario el lunes de 17:00 a 19:00 en "Club de Tiro con Arco de San Ramón" que se cruza con este.`
+- [?] "Mis horarios" para profesor y usuario — no se probó en el navegador. **Por verificar a mano:** `profesor@adetao.test` ve los 6 horarios activos que tiene asignados; `usuario@adetao.test` (María, San Ramón, Desarrollo) ve los 3 de San Ramón sin categoría y el de Desarrollo (lunes), pero no el de Competitivo (viernes) ni los de Naranjo; ambos ven el aviso "Próximo entrenamiento".
+- [x] Funciona a 390 px — evidencia: humo (admin) con emulación 390×844: selector de días con la cantidad de horarios, el día de hoy elegido y las tarjetas sin desbordar.
 
 ## 5. Pruebas
 
-- [ ] pgTAP `supabase/tests/database/horarios.test.sql`.
-- [ ] Las 158 pruebas anteriores siguen pasando.
-- [ ] Prueba de humo con los tres usuarios del seed.
+- [x] pgTAP `supabase/tests/database/horarios.test.sql` — `plan(99)`.
+- [x] Las 158 pruebas anteriores siguen pasando — evidencia: después de cada migración, `db reset --local` y `test db --local` (187, 211 y 257 en total).
+- [~] Prueba de humo con los tres usuarios del seed — hecha con el administrador; profesor y usuario quedan por verificar (sección 4).
 
 ## 6. Integración (pendiente de acordar con Fernando)
 
-- [ ] Seed de horarios (`seed.sql`, sin tocar tablas de Fernando).
-- [ ] Seed de categorías y club/categoría de María (commit aparte, revertible).
-- [ ] Menú en `Sidebar.jsx` y ramas en `Dashboard.jsx` (commit aparte, revertible).
+- [x] Seed de horarios (`seed.sql`, sin tocar tablas de Fernando) — commit `a2a6e28`.
+- [x] Seed de categorías y club/categoría de María (commit aparte, revertible) — commit `0fc48b6`. Cambia que María tenga club: `CHECKLIST_CLUBES.md` describía el seed con arqueros sin club.
+- [x] Menú en `Sidebar.jsx` y ramas en `Dashboard.jsx` (commit aparte, revertible) — commit `2c865e8`. "Horarios" en el menú del administrador; "Mis horarios" para profesor y usuario.
 
 ---
 
