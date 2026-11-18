@@ -3,18 +3,22 @@ description: Alcance de trabajo de Brandon en el proyecto ADETAO
 alwaysApply: true
 ---
 
-# Alcance: solo módulo de inventario
+# Alcance: inventario y horarios
 
-Mi parte del proyecto es únicamente el objetivo 4 del oficio ADETAO-00027-2026,
+Mi parte del proyecto es el objetivo 4 del oficio ADETAO-00027-2026,
 "Inventario y trazabilidad": registrar y administrar arcos, tipos de arco y piezas,
 relacionando el inventario con los arqueros para su trazabilidad
-(Plan de Trabajo 3.4, semanas 6-8).
+(Plan de Trabajo 3.4, semanas 6-8). Además, el módulo de horarios y profesores,
+sobre el que Fernando construirá la asistencia.
 
 ## Dentro del alcance
 - Tablas: inventario, piezas, asignaciones, asignaciones_piezas, tipos_arco.
 - Lógica de stock, estados de artículos y asignaciones, devoluciones, trazabilidad e historiales.
+- Tablas de horarios: horarios, horario_profesores, sesiones_entrenamiento (la tabla y sus
+  funciones; la asistencia que se conecta a ella es de Fernando).
 - Políticas RLS de esas tablas.
-- UI (componentes, páginas, servicios) de inventario, piezas, tipos de arco y asignaciones.
+- UI (componentes, páginas, servicios) de inventario, piezas, tipos de arco, asignaciones
+  y horarios (src/modules/horarios/).
 
 ## Fuera del alcance (responsabilidad de Fernando)
 - Arqueros, clubes, categorías, afiliaciones, representantes, grupos de afiliación.
@@ -25,8 +29,10 @@ relacionando el inventario con los arqueros para su trazabilidad
 
 ## Reglas
 - No crear ni modificar migraciones, código o políticas de tablas fuera del alcance.
+- Horarios puede referenciar categorias, clubes, arqueros y perfiles (FK y lecturas en
+  funciones), pero sus migraciones no alteran esas tablas.
 - Lo compartido (funciones de rol es_admin, es_staff, mi_arquero_id; FK hacia arqueros;
-  layout, router, Sidebar, Dashboard) se puede usar, pero cualquier cambio debe marcarse
+  layout, router, Sidebar, Dashboard, seed) se puede usar, pero cualquier cambio debe marcarse
   como "pendiente de acordar con Fernando" y explicarse antes de hacerlo.
 - Los indicadores de inventario para el dashboard se pueden proponer, pero se acuerdan con Fernando.
 - Si una tarea requiere algo fuera del alcance, detenerse y preguntar.
