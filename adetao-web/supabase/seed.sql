@@ -177,3 +177,34 @@ insert into public.horario_profesores (horario_id, perfil_id)
 select h.id, 'a0000000-0000-0000-0000-000000000002'
 from public.horarios h
 where h.estado = 'activo';
+
+-- -----------------------------------------------------------------------------
+-- PENDIENTE DE ACORDAR CON FERNANDO
+-- Filas en tablas de Fernando (categorias, arqueros) para probar "Mis horarios"
+-- del usuario: María queda en San Ramón, categoría Desarrollo. Ve los horarios
+-- de San Ramón sin categoría y el de Desarrollo, pero no el de Competitivo.
+-- Este bloque se puede quitar sin afectar lo anterior.
+-- -----------------------------------------------------------------------------
+insert into public.categorias (nombre, descripcion) values
+  ('Recreativo', 'Práctica sin competencia'),
+  ('Desarrollo', 'Formación de nuevos arqueros'),
+  ('Competitivo', 'Preparación para torneos');
+
+update public.arqueros
+  set club_id = (select id from public.clubes where nombre = 'Club de Tiro con Arco de San Ramón'),
+      categoria = 'Desarrollo'
+  where identificacion = '1-1111-1111';
+
+insert into public.horarios (club_id, categoria_id, dia_semana, hora_inicio, hora_fin, lugar, cupo, vigente_desde)
+select c.id, cat.id, h.dia, h.inicio::time, h.fin::time, 'Campo principal', h.cupo, date '2026-01-05'
+from (values
+  ('Desarrollo',  1, '17:00', '19:00', 12),
+  ('Competitivo', 5, '17:00', '20:00', 8)
+) as h(categoria, dia, inicio, fin, cupo)
+join public.categorias cat on cat.nombre = h.categoria
+join public.clubes c on c.nombre = 'Club de Tiro con Arco de San Ramón';
+
+insert into public.horario_profesores (horario_id, perfil_id)
+select h.id, 'a0000000-0000-0000-0000-000000000002'
+from public.horarios h
+where h.categoria_id is not null;
