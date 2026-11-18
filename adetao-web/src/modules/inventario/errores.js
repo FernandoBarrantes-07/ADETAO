@@ -4,6 +4,8 @@ const MENSAJES_UNIQUE = {
   piezas_codigo_unique: 'Ya existe una pieza con ese código.',
   clubes_nombre_unique: 'Ya existe un club con ese nombre.',
   clubes_nombre_lower_unique: 'Ya existe un club con ese nombre.',
+  horario_profesores_pkey: 'Ese profesor ya está asignado a este horario.',
+  sesiones_entrenamiento_horario_fecha_unique: 'Ya existe una sesión de ese horario en esa fecha.',
 }
 
 const MENSAJES_CHECK = {
@@ -16,6 +18,12 @@ const MENSAJES_CHECK = {
   asignaciones_piezas_fechas_check: 'La fecha de devolución no puede ser anterior a la fecha del préstamo.',
   asignaciones_devuelto_fecha_check: 'Una devolución debe tener fecha.',
   asignaciones_piezas_devuelto_fecha_check: 'Una devolución debe tener fecha.',
+  horarios_horas_check: 'La hora de fin debe ser posterior a la de inicio.',
+  horarios_dia_check: 'El día de la semana no es válido.',
+  horarios_cupo_check: 'El cupo debe ser mayor que 0.',
+  horarios_vigencia_check: 'El fin de la vigencia no puede ser anterior a su inicio.',
+  sesiones_entrenamiento_horas_check: 'La hora de fin debe ser posterior a la de inicio.',
+  sesiones_entrenamiento_cancelada_check: 'Indique el motivo de la cancelación.',
 }
 
 export const MENSAJE_SIN_PERMISO = 'No tiene permisos para realizar esta acción.'
