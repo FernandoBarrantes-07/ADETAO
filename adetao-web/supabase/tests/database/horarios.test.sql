@@ -1,21 +1,59 @@
--- Pruebas del módulo de horarios: estructura y CHECK.
+-- Pruebas del módulo de horarios: estructura, CHECK, reglas de profesores y
+-- sesiones.
 -- Ejecutar con: npx supabase test db
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(53);
 
 -- -----------------------------------------------------------------------------
 -- Datos de prueba (como postgres). Cada archivo corre en su transacción.
+-- admin      b1000000-...-01  administrador
+-- profe1     b1000000-...-02  profesor
+-- profe2     b1000000-...-03  profesor
+-- usuario    b1000000-...-04  usuario, arquero 2001 (club A, "Competitivo horarios")
+-- usuario2   b1000000-...-05  usuario, arquero 2002 (club B)
+-- sinarq     b1000000-...-06  usuario sin arquero
+-- profeinac  b1000000-...-07  profesor inactivo
 -- -----------------------------------------------------------------------------
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('b1000000-0000-0000-0000-000000000001', 'admin-horarios@prueba.test',    '{"nombre":"Admin horarios"}'),
+  ('b1000000-0000-0000-0000-000000000002', 'profe1-horarios@prueba.test',   '{"nombre":"Profe Uno"}'),
+  ('b1000000-0000-0000-0000-000000000003', 'profe2-horarios@prueba.test',   '{"nombre":"Profe Dos"}'),
+  ('b1000000-0000-0000-0000-000000000004', 'usuario-horarios@prueba.test',  '{"nombre":"Usuario A"}'),
+  ('b1000000-0000-0000-0000-000000000005', 'usuario2-horarios@prueba.test', '{"nombre":"Usuario B"}'),
+  ('b1000000-0000-0000-0000-000000000006', 'sinarq-horarios@prueba.test',   '{"nombre":"Sin arquero"}'),
+  ('b1000000-0000-0000-0000-000000000007', 'inactivo-horarios@prueba.test', '{"nombre":"Profe Inactivo"}');
+
+update public.perfiles set rol = 'administrador'
+  where id = 'b1000000-0000-0000-0000-000000000001';
+update public.perfiles set rol = 'profesor'
+  where id in (
+    'b1000000-0000-0000-0000-000000000002',
+    'b1000000-0000-0000-0000-000000000003',
+    'b1000000-0000-0000-0000-000000000007'
+  );
+update public.perfiles set estado = 'inactivo'
+  where id = 'b1000000-0000-0000-0000-000000000007';
+
 insert into public.clubes (id, nombre, ubicacion) values
   (2001, 'Club horarios A', 'San Ramón'),
   (2002, 'Club horarios B', 'Palmares');
 
 insert into public.categorias (id, nombre) values
-  (2001, 'Competitivo horarios');
+  (2001, 'Competitivo horarios'),
+  (2002, 'Recreativo horarios');
+
+insert into public.arqueros (id, nombre, identificacion, club_id, categoria) values
+  (2001, 'Arquero club A', 'H-2001', 2001, ' competitivo HORARIOS '),
+  (2002, 'Arquero club B', 'H-2002', 2002, null);
+
+update public.perfiles set arquero_id = 2001
+  where id = 'b1000000-0000-0000-0000-000000000004';
+update public.perfiles set arquero_id = 2002
+  where id = 'b1000000-0000-0000-0000-000000000005';
 
 -- -----------------------------------------------------------------------------
 -- Estructura
@@ -185,6 +223,169 @@ select ok(
   not has_sequence_privilege('anon', 'public.horarios_id_seq', 'USAGE, SELECT, UPDATE')
   and not has_sequence_privilege('anon', 'public.sesiones_entrenamiento_id_seq', 'USAGE, SELECT, UPDATE'),
   'anon no tiene privilegios sobre las secuencias de horarios'
+);
+
+-- -----------------------------------------------------------------------------
+-- Reglas: rol de profesor
+-- -----------------------------------------------------------------------------
+select throws_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2001, 'b1000000-0000-0000-0000-000000000004')$$,
+  'P0001',
+  null,
+  'Un usuario con rol usuario no se asigna como profesor'
+);
+
+select throws_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2001, 'b1000000-0000-0000-0000-000000000001')$$,
+  'P0001',
+  null,
+  'El administrador no se asigna como profesor'
+);
+
+select throws_like(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2001, 'b1000000-0000-0000-0000-000000000007')$$,
+  '%inactivo%',
+  'Un profesor inactivo no se asigna'
+);
+
+select lives_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2001, 'b1000000-0000-0000-0000-000000000002')$$,
+  'Profe Uno se asigna al lunes 17:00-19:00'
+);
+
+select lives_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2001, 'b1000000-0000-0000-0000-000000000003')$$,
+  'Un horario admite varios profesores'
+);
+
+-- -----------------------------------------------------------------------------
+-- Reglas: choque de horarios del profesor (lunes 17:00-19:00 vigente desde 2026)
+-- -----------------------------------------------------------------------------
+insert into public.horarios (id, club_id, dia_semana, hora_inicio, hora_fin, vigente_desde, vigente_hasta, estado) values
+  (2003, 2002, 1, '18:00', '20:00', '2026-01-01', null,         'activo'),
+  (2004, 2002, 1, '19:00', '21:00', '2026-01-01', null,         'activo'),
+  (2005, 2002, 2, '17:00', '19:00', '2026-01-01', null,         'activo'),
+  (2006, 2002, 1, '17:00', '19:00', '2025-01-01', '2025-12-31', 'activo'),
+  (2007, 2002, 1, '17:30', '18:30', '2026-01-01', null,         'inactivo');
+
+select throws_like(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2003, 'b1000000-0000-0000-0000-000000000002')$$,
+  '%se cruza con este%',
+  'Un horario que se cruza con otro del mismo profesor se rechaza'
+);
+
+select lives_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2004, 'b1000000-0000-0000-0000-000000000002')$$,
+  'Un horario que empieza cuando termina el otro no choca'
+);
+
+select lives_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2005, 'b1000000-0000-0000-0000-000000000002')$$,
+  'Un horario a la misma hora en otro día no choca'
+);
+
+select lives_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2006, 'b1000000-0000-0000-0000-000000000002')$$,
+  'Un horario a la misma hora con vigencias que no se cruzan no choca'
+);
+
+select lives_ok(
+  $$insert into public.horario_profesores (horario_id, perfil_id)
+    values (2007, 'b1000000-0000-0000-0000-000000000002')$$,
+  'Un horario inactivo no cuenta para el choque'
+);
+
+select throws_like(
+  $$update public.horarios set estado = 'activo' where id = 2007$$,
+  '%se cruza con este%',
+  'Reactivar un horario que choca con otro del profesor se rechaza'
+);
+
+select throws_like(
+  $$update public.horarios set dia_semana = 1, hora_inicio = '18:00', hora_fin = '19:30' where id = 2005$$,
+  '%se cruza con este%',
+  'Mover un horario a una hora que choca se rechaza'
+);
+
+select lives_ok(
+  $$update public.horarios set hora_inicio = '19:30' where id = 2004$$,
+  'Mover un horario a una hora libre se permite'
+);
+
+select lives_ok(
+  $$update public.horarios set observaciones = 'Traer protector' where id = 2001$$,
+  'Editar un dato que no es día, hora ni vigencia no revisa choques'
+);
+
+-- -----------------------------------------------------------------------------
+-- Reglas: sesiones (lunes 17:00-19:00, vigente desde 2026-01-01)
+-- -----------------------------------------------------------------------------
+select throws_like(
+  $$insert into public.sesiones_entrenamiento (horario_id, fecha) values (2001, '2026-11-24')$$,
+  '%no corresponde al día del horario%',
+  'Una sesión en un día distinto al del horario se rechaza'
+);
+
+select throws_like(
+  $$insert into public.sesiones_entrenamiento (horario_id, fecha) values (2001, '2025-12-29')$$,
+  '%fuera de la vigencia%',
+  'Una sesión antes de la vigencia del horario se rechaza'
+);
+
+select throws_like(
+  $$insert into public.sesiones_entrenamiento (horario_id, fecha) values (2007, '2026-11-23')$$,
+  '%horario inactivo%',
+  'Una sesión de un horario inactivo se rechaza'
+);
+
+select lives_ok(
+  $$insert into public.sesiones_entrenamiento (id, horario_id, fecha) values (2002, 2001, '2026-12-07')$$,
+  'Una sesión sin horas toma las del horario'
+);
+
+select is(
+  (select hora_inicio::text || '-' || hora_fin::text from public.sesiones_entrenamiento where id = 2002),
+  '17:00:00-19:00:00',
+  'La sesión copió las horas del horario'
+);
+
+select throws_like(
+  $$update public.sesiones_entrenamiento set fecha = '2026-12-14' where id = 2002$$,
+  '%ni la fecha%',
+  'La fecha de una sesión no se cambia'
+);
+
+select lives_ok(
+  $$update public.sesiones_entrenamiento set estado = 'cancelada', motivo_cancelacion = 'Feriado' where id = 2002$$,
+  'Una sesión programada se cancela con motivo'
+);
+
+select lives_ok(
+  $$update public.sesiones_entrenamiento set estado = 'programada' where id = 2002$$,
+  'Una sesión cancelada vuelve a programada'
+);
+
+select is(
+  (select motivo_cancelacion from public.sesiones_entrenamiento where id = 2002),
+  null,
+  'Volver a programada limpia el motivo de cancelación'
+);
+
+update public.sesiones_entrenamiento set estado = 'realizada' where id = 2002;
+
+select throws_like(
+  $$update public.sesiones_entrenamiento set estado = 'programada' where id = 2002$$,
+  '%no puede pasar de%',
+  'Una sesión realizada no vuelve a programada'
 );
 
 select * from finish();
