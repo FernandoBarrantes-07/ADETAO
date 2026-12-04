@@ -1,0 +1,195 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500&display=swap");
+
+.crear {
+  --papel: #f2f4f6;
+  --tinta: #14212b;
+  --tinta-suave: #5a6772;
+  --linea: #cfd6dc;
+  --azul: #1d5f8f;
+  --rojo: #c8352b;
+  --verde: #1f7a4d;
+
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 2rem;
+  background: #fff;
+  border: 1.5px solid var(--linea);
+  border-top: 6px solid var(--rojo);
+  border-radius: 8px;
+  color: var(--tinta);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+
+.crear__encabezado {
+  margin-bottom: 1.75rem;
+}
+
+.crear__titulo {
+  margin: 0 0 0.4rem;
+  font-family: "Bricolage Grotesque", sans-serif;
+  font-weight: 700;
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+}
+
+.crear__sub {
+  margin: 0;
+  color: var(--tinta-suave);
+  line-height: 1.5;
+}
+
+/* ---------- Grid de campos ---------- */
+.crear__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1rem;
+}
+
+.campo {
+  margin-bottom: 1.1rem;
+}
+
+.campo--ancho {
+  grid-column: 1 / -1;
+}
+
+.campo label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 500;
+  font-size: 0.925rem;
+}
+
+.campo input,
+.campo select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.75rem 0.85rem;
+  font: inherit;
+  color: var(--tinta);
+  background: #fff;
+  border: 1.5px solid var(--linea);
+  border-radius: 6px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.campo input::placeholder {
+  color: #93a0aa;
+}
+
+.campo input:hover,
+.campo select:hover {
+  border-color: #aab4bc;
+}
+
+.campo input:focus-visible,
+.campo select:focus-visible {
+  outline: none;
+  border-color: var(--azul);
+  box-shadow: 0 0 0 3px rgba(29, 95, 143, 0.22);
+}
+
+.campo select {
+  appearance: none;
+  padding-right: 2.2rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--tinta-suave) 50%),
+    linear-gradient(135deg, var(--tinta-suave) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 55%, calc(100% - 12px) 55%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.crear__toggle {
+  margin-top: -0.4rem;
+  padding: 0.3rem 0;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--azul);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.crear__toggle:hover {
+  text-decoration: underline;
+}
+
+.crear__toggle:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 2px;
+}
+
+/* ---------- Mensajes ---------- */
+.crear__mensaje {
+  margin: 0.25rem 0 1.1rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.9rem;
+  border-left: 4px solid;
+  border-radius: 4px;
+}
+
+.crear__mensaje--error {
+  color: #8f1f17;
+  background: #fbe9e7;
+  border-color: var(--rojo);
+}
+
+.crear__mensaje--exito {
+  color: #145a37;
+  background: #e6f4ec;
+  border-color: var(--verde);
+}
+
+/* ---------- Botón ---------- */
+.crear__boton {
+  width: 100%;
+  padding: 0.95rem 1rem;
+  font: inherit;
+  font-weight: 500;
+  font-size: 1rem;
+  color: #fff;
+  background: var(--rojo);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.crear__boton:hover:not(:disabled) {
+  background: #ae2b22;
+}
+
+.crear__boton:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.crear__boton:focus-visible {
+  outline: 3px solid var(--tinta);
+  outline-offset: 2px;
+}
+
+.crear__boton:disabled {
+  background: #d9a29d;
+  cursor: not-allowed;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 520px) {
+  .crear {
+    padding: 1.5rem 1.25rem;
+  }
+
+  .crear__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crear * {
+    transition: none !important;
+  }
+}

@@ -9,6 +9,7 @@ function Arqueros({ onDataChange, profile }) {
   const [arqueros, setArqueros] = useState([])
   const [clubes, setClubes] = useState([])
   const [tiposArco, setTiposArco] = useState([])
+  const [perfiles, setPerfiles] = useState([])
 
   const [loading, setLoading] = useState(true)
   const [guardando, setGuardando] = useState(false)
@@ -36,6 +37,7 @@ function Arqueros({ onDataChange, profile }) {
     estado_pago: 'pendiente',
     estado: 'activo',
     observaciones: '',
+    perfil_id: '',
   }
 
   const [formulario, setFormulario] = useState(formularioInicial)
@@ -54,6 +56,7 @@ function Arqueros({ onDataChange, profile }) {
         { data: arquerosData, error: arquerosError },
         { data: clubesData, error: clubesError },
         { data: tiposArcoData, error: tiposArcoError },
+        { data: perfilesData, error: perfilesError },
       ] = await Promise.all([
         supabase
           .from('arqueros')
@@ -72,6 +75,7 @@ function Arqueros({ onDataChange, profile }) {
             estado_pago,
             estado,
             observaciones,
+            perfil_id,
             created_at,
             tipos_arco(nombre),
             clubes(nombre)
@@ -87,6 +91,12 @@ function Arqueros({ onDataChange, profile }) {
           .from('tipos_arco')
           .select('id, nombre')
           .order('nombre'),
+
+        supabase
+          .from('perfiles')
+          .select('id, nombre, correo, estado')
+          .eq('rol', 'usuario')
+          .order('nombre'),
       ])
 
       if (!vigente) return
@@ -98,10 +108,12 @@ function Arqueros({ onDataChange, profile }) {
 
       if (clubesError) console.error(clubesError)
       if (tiposArcoError) console.error(tiposArcoError)
+      if (perfilesError) console.error(perfilesError)
 
       setArqueros(arquerosData || [])
       setClubes(clubesData || [])
       setTiposArco(tiposArcoData || [])
+      setPerfiles(perfilesData || [])
       setLoading(false)
     }
 
@@ -137,6 +149,7 @@ function Arqueros({ onDataChange, profile }) {
       estado_pago: arquero.estado_pago || 'pendiente',
       estado: arquero.estado || 'activo',
       observaciones: arquero.observaciones || '',
+      perfil_id: arquero.perfil_id || '',
     })
 
     setMensaje('')
@@ -199,6 +212,7 @@ function Arqueros({ onDataChange, profile }) {
       estado_pago: formulario.estado_pago,
       estado: formulario.estado,
       observaciones: formulario.observaciones.trim() || null,
+      perfil_id: formulario.perfil_id || null,
     }
 
     let resultado
@@ -289,6 +303,18 @@ function Arqueros({ onDataChange, profile }) {
   // El club con el que se abrió la edición. No sigue a formulario.club_id,
   // así se puede volver al original inactivo antes de guardar.
   const clubIdOriginal = arqueroEditando?.club_id ?? ''
+
+  // Perfiles que se pueden vincular: activos y sin otro arquero asignado.
+  // Al editar, el perfil actual del arquero se mantiene en la lista.
+  const perfilIdOriginal = arqueroEditando?.perfil_id ?? ''
+  const perfilesUsados = new Set(
+    arqueros.map((a) => a.perfil_id).filter(Boolean)
+  )
+  const perfilesDisponibles = perfiles.filter(
+    (p) =>
+      (p.estado === 'activo' && !perfilesUsados.has(p.id)) ||
+      p.id === perfilIdOriginal
+  )
 
   const arquerosFiltrados = arqueros.filter((arquero) => {
     if (!mostrarInactivos && arquero.estado !== 'activo') return false
@@ -720,6 +746,31 @@ function Arqueros({ onDataChange, profile }) {
                             {club.estado === 'inactivo' ? ' (inactivo)' : ''}
                           </option>
                         ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label>
+                      Cuenta de usuario
+                    </label>
+
+                    <select
+                      name="perfil_id"
+                      value={formulario.perfil_id}
+                      onChange={manejarCambio}
+                    >
+                      <option value="">
+                        Sin cuenta
+                      </option>
+
+                      {perfilesDisponibles.map((perfil) => (
+                        <option
+                          key={perfil.id}
+                          value={perfil.id}
+                        >
+                          {perfil.nombre} ({perfil.correo})
+                        </option>
+                      ))}
                     </select>
                   </div>
 

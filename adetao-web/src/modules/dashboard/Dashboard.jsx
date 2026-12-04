@@ -11,6 +11,8 @@ import Clubes from '../../modules/clubes/Clubes'
 
 import './Dashboard.css'
 
+
+import CrearUsuario from '../../modules/Usuarios/Usuarios'
 function Dashboard({ session }) {
   const [profile, setProfile] = useState(null)
   const [arqueros, setArqueros] = useState([])
@@ -37,12 +39,13 @@ function Dashboard({ session }) {
       const { data: perfilData, error: perfilError } =
         await supabase
           .from('perfiles')
-          .select('id, nombre, correo, rol, arquero_id')
+          .select('id, nombre, correo, rol')
           .eq('id', session.user.id)
           .single()
 
       if (!vigente) return
       if (!perfilError) setProfile(perfilData)
+      console.log('Perfil cargado:', perfilData)
 
       const { data: arquerosData } =
         await supabase
@@ -134,6 +137,19 @@ function Dashboard({ session }) {
     if (activeMenu === 'mis_prestamos') {
       return <MisPrestamos profile={profile} />
     }
+
+    if (activeMenu === 'usuarios') {
+  if (profile?.rol !== 'administrador') {
+    return (
+      <div className="module-placeholder">
+        <h2>Sin acceso</h2>
+        <p>Solo los administradores pueden crear usuarios.</p>
+      </div>
+    )
+  }
+
+  return <CrearUsuario onCreado={recargar} />
+}
 
     return (
       <div className="module-placeholder">
