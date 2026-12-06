@@ -10,6 +10,7 @@ import { ESTADOS_PAGO } from '../../modules/Arqueros/estadosPago'
 import Clubes from '../../modules/clubes/Clubes'
 import Horarios from '../../modules/horarios/Horarios'
 import MisHorarios from '../../modules/horarios/MisHorarios'
+import Reportes from "../../modules/Reportes/Reportes";
 
 import './Dashboard.css'
 
@@ -144,6 +145,10 @@ function Dashboard({ session }) {
     if (activeMenu === 'mis_horarios') {
       return <MisHorarios profile={profile} />
     }
+
+    if (activeMenu === 'reportes') {
+  return <Reportes />
+  }
 
     return (
       <div className="module-placeholder">
