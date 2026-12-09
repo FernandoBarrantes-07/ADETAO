@@ -28,3 +28,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Respaldos de la base de datos (nunca se suben)
+backups/
