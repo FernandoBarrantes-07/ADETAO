@@ -11,6 +11,7 @@ import Clubes from '../../modules/clubes/Clubes'
 import Horarios from '../../modules/horarios/Horarios'
 import MisHorarios from '../../modules/horarios/MisHorarios'
 import Reportes from "../../modules/Reportes/Reportes";
+import Pagos from '../../modules/Pagos/Pagos'
 
 import './Dashboard.css'
 
@@ -150,6 +151,10 @@ function Dashboard({ session }) {
   return <Reportes />
   }
 
+    if (activeMenu === 'pagos') {
+  return <Pagos />
+  }
+
     return (
       <div className="module-placeholder">
         <h2>
@@ -162,6 +167,8 @@ function Dashboard({ session }) {
       </div>
     )
   }
+
+  
 
   if (loading) {
     return (
