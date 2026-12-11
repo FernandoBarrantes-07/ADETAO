@@ -148,7 +148,7 @@ function Dashboard({ session }) {
     }
 
     if (activeMenu === 'reportes') {
-  return <Reportes />
+  return <Reportes profile={profile} />
   }
 
     if (activeMenu === 'pagos') {

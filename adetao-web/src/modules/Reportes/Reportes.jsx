@@ -94,7 +94,12 @@ const obtenerLogo = () =>
     imagen.src = logoADETAO;
   });
 
-function Reportes() {
+function Reportes({ profile }) {
+  const tiposDisponibles =
+    profile?.rol === "administrador"
+      ? TIPOS_REPORTES
+      : TIPOS_REPORTES.filter((tipo) => tipo.value !== "pagos");
+
   const [tipoReporte, setTipoReporte] = useState("arqueros");
   const [datos, setDatos] = useState([]);
   const [fechaInicio, setFechaInicio] = useState("");
@@ -435,7 +440,7 @@ function Reportes() {
               value={tipoReporte}
               onChange={(e) => cambiarTipoReporte(e.target.value)}
             >
-              {TIPOS_REPORTES.map((tipo) => (
+              {tiposDisponibles.map((tipo) => (
                 <option key={tipo.value} value={tipo.value}>
                   {tipo.label}
                 </option>
