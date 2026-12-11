@@ -152,7 +152,7 @@ function Dashboard({ session }) {
   }
 
     if (activeMenu === 'pagos') {
-  return <Pagos />
+  return <Pagos profile={profile} />
   }
 
     return (

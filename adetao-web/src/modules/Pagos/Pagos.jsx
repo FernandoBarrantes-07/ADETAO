@@ -34,7 +34,7 @@ function Pagos({ profile }) {
       try {
         const data = await listarArqueros()
         setArqueros(data)
-      } catch (err) {
+      } catch {
         setError('No se pudieron cargar los arqueros.')
       } finally {
         setCargando(false)

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -99,21 +99,14 @@ function Reportes() {
   const [datos, setDatos] = useState([]);
   const [fechaInicio, setFechaInicio] = useState("");
   const [fechaFin, setFechaFin] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    consultarReporte();
-  }, [tipoReporte]);
-
-  const consultarReporte = async () => {
-    setLoading(true);
-    setError("");
-
+  const consultarReporte = useCallback(async (tipo, fechaDesde, fechaHasta) => {
     try {
       let resultado = [];
 
-      switch (tipoReporte) {
+      switch (tipo) {
         case "arqueros": {
           const { data, error } = await supabase
             .from("arqueros")
@@ -154,8 +147,8 @@ function Reportes() {
             `)
             .order("fecha_pago", { ascending: false });
 
-          if (fechaInicio) query = query.gte("fecha_pago", fechaInicio);
-          if (fechaFin) query = query.lte("fecha_pago", fechaFin);
+          if (fechaDesde) query = query.gte("fecha_pago", fechaDesde);
+          if (fechaHasta) query = query.lte("fecha_pago", fechaHasta);
 
           const { data, error } = await query;
           if (error) throw error;
@@ -198,9 +191,9 @@ function Reportes() {
           let sesiones = [];
 
           // Las sesiones se consultan cuando se indica un periodo.
-          if (fechaInicio || fechaFin) {
-            const desde = fechaInicio || fechaFin;
-            const hasta = fechaFin || fechaInicio;
+          if (fechaDesde || fechaHasta) {
+            const desde = fechaDesde || fechaHasta;
+            const hasta = fechaHasta || fechaDesde;
             const ids = horarios.map((h) => h.id);
 
             sesiones = await listarSesiones(ids, desde, hasta);
@@ -252,111 +245,50 @@ function Reportes() {
           resultado = [];
       }
 
-      setDatos(resultado);
+      return { datos: resultado, error: "" };
     } catch (err) {
       console.error("Error al generar reporte:", err);
-      setError(err.message || "No se pudo consultar el reporte.");
-      setDatos([]);
-    } finally {
-      setLoading(false);
+      return {
+        datos: [],
+        error: err.message || "No se pudo consultar el reporte.",
+      };
     }
+  }, []);
+
+  useEffect(() => {
+    let vigente = true;
+
+    consultarReporte("arqueros", "", "").then((resultado) => {
+      if (!vigente) return;
+      setDatos(resultado.datos);
+      setError(resultado.error);
+      setLoading(false);
+    });
+
+    return () => {
+      vigente = false;
+    };
+  }, [consultarReporte]);
+
+  const iniciarConsulta = async (tipo, fechaDesde, fechaHasta) => {
+    setLoading(true);
+    setError("");
+
+    const resultado = await consultarReporte(tipo, fechaDesde, fechaHasta);
+    setDatos(resultado.datos);
+    setError(resultado.error);
+    setLoading(false);
+  };
+
+  const cambiarTipoReporte = (tipo) => {
+    setTipoReporte(tipo);
+    iniciarConsulta(tipo, fechaInicio, fechaFin);
   };
 
   const limpiarFiltros = () => {
     setFechaInicio("");
     setFechaFin("");
-    consultarReporteConFechas("", "");
-  };
-
-  const consultarReporteConFechas = async (desde, hasta) => {
-    setLoading(true);
-    setError("");
-
-    try {
-      let resultado = [];
-
-      if (tipoReporte === "pagos") {
-        let query = supabase
-          .from("pagos")
-          .select(`
-            id, fecha_pago, concepto, monto, periodo, metodo_pago,
-            referencia, arqueros(nombre, identificacion)
-          `)
-          .order("fecha_pago", { ascending: false });
-
-        if (desde) query = query.gte("fecha_pago", desde);
-        if (hasta) query = query.lte("fecha_pago", hasta);
-
-        const { data, error } = await query;
-        if (error) throw error;
-
-        resultado = (data || []).map((p) => ({
-          ...p,
-          fecha_pago: formatearFecha(p.fecha_pago),
-          arquero: p.arqueros?.nombre || "Sin arquero",
-          monto: formatearMonto(p.monto),
-          monto_numero: Number(p.monto || 0),
-        }));
-      } else if (tipoReporte === "horarios") {
-        const horarios = await listarHorarios({ incluirInactivos: true });
-        let sesiones = [];
-
-        if (desde || hasta) {
-          sesiones = await listarSesiones(
-            horarios.map((h) => h.id),
-            desde || hasta,
-            hasta || desde
-          );
-        }
-
-        resultado = horarios.flatMap((h) => {
-          const profesores = (h.profesores || [])
-            .map((p) => p.nombre)
-            .filter(Boolean)
-            .join(", ") || "Sin asignar";
-
-          const base = {
-            club: h.club_nombre || "Sin club",
-            categoria: h.categoria_nombre || h.categoria || "General",
-            dia: nombreDia(h.dia_semana),
-            hora: `${h.hora_inicio || "-"} - ${h.hora_fin || "-"}`,
-            lugar: h.lugar || "Sin especificar",
-            profesores,
-            estado_horario: h.estado || "-",
-          };
-
-          const relacionadas = sesiones.filter(
-            (s) => s.horario_id === h.id
-          );
-
-          if (!relacionadas.length) {
-            return [{
-              ...base,
-              id: h.id,
-              fecha_sesion: "Sin sesión registrada en el periodo",
-              estado_sesion: base.estado_horario,
-              motivo: "",
-            }];
-          }
-
-          return relacionadas.map((s) => ({
-            ...base,
-            id: `${h.id}-${s.id}`,
-            fecha_sesion: formatearFecha(s.fecha),
-            estado_sesion: s.estado || "-",
-            motivo: s.motivo_cancelacion || "",
-          }));
-        });
-      }
-
-      setDatos(resultado);
-    } catch (err) {
-      console.error("Error al consultar reporte:", err);
-      setError(err.message || "No se pudo consultar el reporte.");
-      setDatos([]);
-    } finally {
-      setLoading(false);
-    }
+    iniciarConsulta(tipoReporte, "", "");
   };
 
   const generarPDF = async () => {
@@ -501,7 +433,7 @@ function Reportes() {
             <select
               id="tipo-reporte"
               value={tipoReporte}
-              onChange={(e) => setTipoReporte(e.target.value)}
+              onChange={(e) => cambiarTipoReporte(e.target.value)}
             >
               {TIPOS_REPORTES.map((tipo) => (
                 <option key={tipo.value} value={tipo.value}>
@@ -540,7 +472,7 @@ function Reportes() {
           <div className="reportes-acciones">
             <button
               className="btn-consultar"
-              onClick={consultarReporte}
+              onClick={() => iniciarConsulta(tipoReporte, fechaInicio, fechaFin)}
               disabled={loading}
             >
               <i className="fas fa-search" />
