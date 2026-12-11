@@ -165,6 +165,7 @@ function Reportes() {
             fecha_pago: formatearFecha(p.fecha_pago),
             arquero: p.arqueros?.nombre || "Sin arquero",
             monto: formatearMonto(p.monto),
+            monto_numero: Number(p.monto || 0),
           }));
           break;
         }
@@ -294,6 +295,7 @@ function Reportes() {
           fecha_pago: formatearFecha(p.fecha_pago),
           arquero: p.arqueros?.nombre || "Sin arquero",
           monto: formatearMonto(p.monto),
+          monto_numero: Number(p.monto || 0),
         }));
       } else if (tipoReporte === "horarios") {
         const horarios = await listarHorarios({ incluirInactivos: true });
@@ -447,11 +449,7 @@ function Reportes() {
 
     if (tipoReporte === "pagos") {
       const total = datos.reduce(
-        (suma, pago) =>
-          suma +
-          Number(
-            String(pago.monto).replace(/\./g, "").replace(",", ".")
-          ),
+        (suma, pago) => suma + pago.monto_numero,
         0
       );
 
