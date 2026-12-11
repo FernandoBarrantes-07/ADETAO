@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabase";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logoADETAO from "../../assets/ADETAO LOGO.png";
-import { listarHorarios, listarSesiones } from "../Horarios/horariosService";
+import { listarHorarios, listarSesiones } from "../horarios/horariosService";
 import "./Reportes.css";
 
 const TIPOS_REPORTES = [
